@@ -86,6 +86,32 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npx expo prebuild --platform ios --non-interactive
+      - name: Disable code signing in Podfile for unsigned IPA export
+        run: |
+          python3 - << 'PY'
+          with open("ios/Podfile", "r", encoding="utf-8") as f:
+              txt = f.read()
+          anchor = "    react_native_post_install(\n      installer,\n      config[:reactNativePath],\n      :mac_catalyst_enabled => false,\n      :ccache_enabled => ccache_enabled?(podfile_properties),\n    )"
+          hook = """
+              installer.pods_project.targets.each do |target|
+                target.build_configurations.each do |cfg|
+                  cfg.build_settings['EXPANDED_CODE_SIGN_IDENTITY'] = ''
+                  cfg.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
+                  cfg.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+                end
+              end
+              installer.target_installation_results.pod_target_installation_results.each do |_pod_name, res|
+                res.resource_bundle_targets.each do |rb|
+                  rb.build_configurations.each do |cfg|
+                    cfg.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+                  end
+                end
+              end"""
+          assert anchor in txt, "Expected react_native_post_install block not found in Podfile"
+          txt = txt.replace(anchor, anchor + "\n" + hook, 1)
+          with open("ios/Podfile", "w", encoding="utf-8") as f:
+              f.write(txt)
+          PY
       - name: Install CocoaPods dependencies
         working-directory: ios
         run: pod install
@@ -96,12 +122,15 @@ jobs:
             -workspace HomeStash.xcworkspace \
             -scheme HomeStash \
             -configuration Release \
-            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
             -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            ONLY_ACTIVE_ARCH=NO
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
       - name: Package unsigned IPA for 7-day personal Apple ID sideloading
         run: |
           mkdir -p dist/Payload
