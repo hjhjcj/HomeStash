@@ -1,56 +1,48 @@
-# Welcome to your Expo app 👋
+# 寻物记 HomeStash
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+离线优先（Local-First）的 iOS / Android 家庭物品收纳分布登记 App。
 
-## Get started
+## 核心特性
+- **纯本地离线 SQLite + FTS5**：断网毫秒级找物，支持别名/同义词、位置路径与保质期倒计时检索（内置降级分词匹配，确保所有设备可用）。
+- **树形空间目录**：支持 `房屋 → 房间 → 家具/区域 → 收纳容器` 嵌套与位置移动（内置防成环保护）。
+- **扫码贴纸 & 矢量 PDF 打印**：每个容器生成 `homestash://c/<id>` 二维码；支持导出 `40×30mm` / `50×30mm` 热敏贴纸及 `A4 24格` PDF，并支持预印空白贴纸扫码建箱。
+- **WebDAV 跨平台同步 & iCloud 备份**：支持坚果云、群晖/威联通 NAS、Nextcloud、AList；按设备分离写入增量记录并按时间戳/设备号确定性合并，图片按 SHA-256 哈希去重；iOS 支持通过系统文件导出/恢复 `.homestash.json` 归档至 iCloud 云盘。
+- **BYOK 大模型接入**：支持自配阿里百炼（通义千问 VL）、Google Gemini、OpenAI 兼容接口或局域网 Ollama 实现拍照批量识物与隐私友好的自然语言找物（仅发问题不传全库）。
 
-1. Install dependencies
+## 方式一：本机快速真机体验（Expo Go）
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+1. 手机安装 **Expo Go**，并确保与 Mac 在同一 Wi-Fi 下。
+2. 启动开发服务并扫码：
 
 ```bash
-npm run reset-project
+npm start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## 方式二：打独立安装包（Android 直接出 `.apk` + iOS 个人 Apple ID 7 天签名）
 
-### Other setup steps
+因本机为 8GB 内存设备且未安装重型原生编译环境，推荐通过 **云端编译** 出包：
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### A. Android 独立 `.apk`（两条路任选）
+1. **最省事（Expo EAS 云端，无需 GitHub）**：
+   ```bash
+   npx eas-cli login
+   npx eas-cli build -p android --profile preview
+   ```
+   编译完成后终端会输出 `.apk` 下载链接和二维码，发到 Android 手机即可直接安装。
+2. **免 Expo 账号（GitHub Actions 直接出）**：
+   将本项目推送到你的 GitHub 仓库 → 进入仓库 **Actions** → 选择 **Check & Build Standalone Packages** → 点 **Run workflow**（`target` 选 `android` 或 `both`），完成后在 Artifacts 下载 `HomeStash-android-apk`（内含 `app-release.apk`）。
 
-## Learn more
+### B. iOS 独立安装包（个人 Apple ID 免费 7 天签名）
+苹果对个人免费 Apple ID 的 7 天签名不开放 EAS 云端自动签发，标准流程为：**云端生成未签名 `.ipa` → 本机免 Xcode 用个人 Apple ID 签名装入 iPhone**：
+1. 在 GitHub Actions 运行 **Check & Build Standalone Packages**（`target` 选 `ios` 或 `both`），下载产物 `HomeStash-ios-unsigned-ipa` 解压得到 `HomeStash-ios-unsigned.ipa`。
+2. 在 Mac 上打开免费的 **Sideloadly** 或 **AltStore**：
+   - 用数据线连接 iPhone，拖入 `HomeStash-ios-unsigned.ipa`；
+   - 输入你的**个人 Apple ID** 点击 Start/Install；
+   - 首次安装后在 iPhone「设置 → 通用 → VPN 与设备管理」信任该 Apple ID 开发者证书即可独立运行（每 7 天续签一次；使用 AltStore 可同 Wi-Fi 自动续签）。
 
-To learn more about developing your project with Expo, look at the following resources:
+## 常用脚本
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npm run typecheck   # TypeScript 类型检查
+npm test            # 运行单元测试
+```

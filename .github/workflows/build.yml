@@ -1,0 +1,117 @@
+name: Check & Build Standalone Packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Build target: both / android / ios / eas-android"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - android
+          - ios
+          - eas-android
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build-android-apk:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'both' || github.event.inputs.target == 'android')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npx expo prebuild --platform android --non-interactive
+      - name: Build standalone release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomeStash-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  build-ios-unsigned-ipa:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'both' || github.event.inputs.target == 'ios')
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --non-interactive
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: pod install
+      - name: Build unsigned iOS Release app bundle
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -workspace HomeStash.xcworkspace \
+            -scheme HomeStash \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONLY_ACTIVE_ARCH=NO
+      - name: Package unsigned IPA for 7-day personal Apple ID sideloading
+        run: |
+          mkdir -p dist/Payload
+          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP_PATH"
+          cp -R "$APP_PATH" dist/Payload/
+          cd dist
+          zip -qry HomeStash-ios-unsigned.ipa Payload
+      - name: Upload iOS unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomeStash-ios-unsigned-ipa
+          path: dist/HomeStash-ios-unsigned.ipa
+          if-no-files-found: error
+
+  eas-build-android:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'eas-android' && vars.EXPO_TOKEN_CONFIGURED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      - run: eas build --platform android --profile preview --non-interactive

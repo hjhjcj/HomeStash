@@ -1,16 +1,19 @@
 {
   "expo": {
-    "name": "A4",
-    "slug": "A4",
+    "name": "寻物记 HomeStash",
+    "slug": "homestash",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "a4",
+    "scheme": "homestash",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.homestash.app",
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.homestash.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -20,7 +23,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "server",
+      "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -28,9 +31,27 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#1E7466",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
+        }
+      ],
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用于扫描收纳箱上的二维码贴纸",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "用于从相册选择照片进行 AI 识物或设置为容器封面",
+          "cameraPermission": "用于拍摄物品或容器照片进行 AI 识物登记"
         }
       ]
     ],
