@@ -29,8 +29,9 @@ npm start
    npx eas-cli build -p android --profile preview
    ```
    编译完成后终端会输出 `.apk` 下载链接和二维码，发到 Android 手机即可直接安装。
-2. **免 Expo 账号（GitHub Actions 直接出）**：
-   将本项目推送到你的 GitHub 仓库 → 进入仓库 **Actions** → 选择 **Check & Build Standalone Packages** → 点 **Run workflow**（`target` 选 `android` 或 `both`），完成后在 Artifacts 下载 `HomeStash-android-apk`（内含 `app-release.apk`）。
+2. **免 Expo 账号（GitHub Actions 直接出，支持自动发 Releases）**：
+   - **自动发双端 Releases**：在本机推送版本标签 `git tag v1.0.0 && git push origin v1.0.0`，GitHub Actions 会自动编译 Android `.apk` 与 iOS `.ipa`，并自动创建对应版本的 **GitHub Release** 挂载下载包。
+   - **手动触发**：打开仓库 **Actions** → **Check & Build Standalone Packages** → **Run workflow**，选择 `target`（`android` / `ios` / `both`）；若同时填写 `release_tag`（如 `v1.0.0`），编译完也会自动发布到 **Releases**。
 
 ### B. iOS 独立安装包（个人 Apple ID 免费 7 天签名）
 苹果对个人免费 Apple ID 的 7 天签名不开放 EAS 云端自动签发，标准流程为：**云端生成未签名 `.ipa` → 本机免 Xcode 用个人 Apple ID 签名装入 iPhone**：

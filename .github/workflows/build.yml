@@ -3,6 +3,8 @@ name: Check & Build Standalone Packages
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       target:
@@ -15,6 +17,14 @@ on:
           - both
           - ios
           - eas-android
+      release_tag:
+        description: "可选：填写版本号（如 v1.0.0）自动发布到 GitHub Releases，留空则仅保留 Artifacts"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
   verify:
@@ -31,7 +41,7 @@ jobs:
 
   build-android-apk:
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'both' || github.event.inputs.target == 'android')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'both' || github.event.inputs.target == 'android'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +85,7 @@ jobs:
 
   build-ios-unsigned-ipa:
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'both' || github.event.inputs.target == 'ios')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (github.event.inputs.target == 'both' || github.event.inputs.target == 'ios'))
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -149,6 +159,64 @@ jobs:
           name: HomeStash-ios-unsigned-ipa
           path: dist/HomeStash-ios-unsigned.ipa
           if-no-files-found: error
+
+  publish-release:
+    needs: [verify, build-android-apk, build-ios-unsigned-ipa]
+    if: |
+      always() &&
+      needs.verify.result == 'success' &&
+      (needs.build-android-apk.result == 'success' || needs.build-android-apk.result == 'skipped') &&
+      (needs.build-ios-unsigned-ipa.result == 'success' || needs.build-ios-unsigned-ipa.result == 'skipped') &&
+      (needs.build-android-apk.result == 'success' || needs.build-ios-unsigned-ipa.result == 'success') &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != ''))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ github.event.inputs.release_tag }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download Android APK artifact
+        if: needs.build-android-apk.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: HomeStash-android-apk
+          path: staging/android
+
+      - name: Download iOS IPA artifact
+        if: needs.build-ios-unsigned-ipa.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: HomeStash-ios-unsigned-ipa
+          path: staging/ios
+
+      - name: Prepare versioned release assets
+        run: |
+          mkdir -p release-assets
+          TAG="${{ steps.meta.outputs.tag }}"
+          APK=$(find staging/android -name "*.apk" 2>/dev/null | head -n 1 || true)
+          if [ -n "$APK" ]; then
+            cp "$APK" "release-assets/HomeStash-${TAG}-android.apk"
+          fi
+          IPA=$(find staging/ios -name "*.ipa" 2>/dev/null | head -n 1 || true)
+          if [ -n "$IPA" ]; then
+            cp "$IPA" "release-assets/HomeStash-${TAG}-ios-unsigned.ipa"
+          fi
+          ls -lh release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: HomeStash ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: release-assets/*
 
   eas-build-android:
     needs: verify
