@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Build target: both / android / ios / eas-android"
+        description: "Build target: android / ios / both / eas-android"
         required: true
-        default: "both"
+        default: "android"
         type: choice
         options:
-          - both
           - android
+          - both
           - ios
           - eas-android
 
@@ -43,17 +43,35 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+          cache: "gradle"
+      - name: Configure preinstalled Android SDK and accept licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ ! -d "$SDK_DIR" ] && [ -d "/opt/android-sdk" ]; then
+            SDK_DIR="/opt/android-sdk"
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          sudo chown -R "$USER:$USER" "$SDK_DIR" || true
+          SDKMGR=$(find "$SDK_DIR" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -n "$SDKMGR" ]; then
+            chmod +x "$SDKMGR" || true
+            yes | "$SDKMGR" --licenses >/dev/null || true
+          fi
       - run: npm ci
       - run: npx expo prebuild --platform android --non-interactive
       - name: Build standalone release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        env:
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: HomeStash-android-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   build-ios-unsigned-ipa:
